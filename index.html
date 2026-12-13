@@ -98,15 +98,26 @@ const saveLocal = () => { localStorage.setItem('qb-hidden', JSON.stringify([...h
   localStorage.setItem('qb-overrides', JSON.stringify(overrides)); };
 
 // ---------- audio ----------
-let ctx = null; const buffers = new Map(); const playing = new Map();
+let ctx = null, needNew = false; const buffers = new Map(); const playing = new Map();
+// iPhone can leave the sound engine stuck silent after you leave the app, take a call,
+// or switch Bluetooth speakers. So: rebuild it fresh whenever we come back or it gets interrupted.
 function audio() {
+  if (ctx && (needNew || ctx.state === 'closed' || ctx.state === 'interrupted')) {
+    stopAll(); try { ctx.close(); } catch {} ctx = null;
+  }
+  needNew = false;
   if (!ctx) {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
     ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx.onstatechange = () => { if (ctx && ctx.state !== 'running') needNew = true; };
   }
-  if (ctx.state !== 'running') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume().catch(() => { needNew = true; });
   return ctx;
 }
+const freshen = () => { needNew = true; };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') freshen(); });
+addEventListener('pageshow', freshen);
+if (navigator.mediaDevices) navigator.mediaDevices.addEventListener?.('devicechange', freshen);
 async function getBuffer(s) {
   if (buffers.has(s.id)) return buffers.get(s.id);
   const data = s.blob ? await s.blob.arrayBuffer() : await (await fetch(s.file)).arrayBuffer();
