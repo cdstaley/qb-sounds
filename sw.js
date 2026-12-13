@@ -1,6 +1,6 @@
 // Offline cache: everything the app needs, including all built-in sounds.
 // Bump VERSION on every publish so phones pick up the new sounds/page.
-const VERSION = 'qb-sounds-v5';
+const VERSION = 'qb-sounds-v6';
 
 const fresh = (u) => new Request(u, { cache: 'reload' });
 
