@@ -125,22 +125,23 @@ async function getBuffer(s) {
   buffers.set(s.id, buf); return buf;
 }
 function stopOne(id) { const p = playing.get(id); if (p) { try { p.src.stop(); } catch {} } }
-function stopAll() { for (const id of [...playing.keys()]) stopOne(id); try { speechSynthesis.cancel(); } catch {} }
-function sayTime(el) {
-  if (!('speechSynthesis' in window)) { toast('This phone cannot speak the time'); return; }
-  speechSynthesis.cancel();
+function stopAll() { for (const id of [...playing.keys()]) stopOne(id); }
+// TIME: stitch pre-recorded pieces ("The time is" + hour + minutes + AM/PM) on the phone's clock
+async function sayTime(s, el) {
+  const ac = audio(); stopOne(s.id);
   const now = new Date(), h = now.getHours() % 12 || 12, m = now.getMinutes();
-  const mm = m === 0 ? "o'clock" : m < 10 ? 'oh ' + m : String(m);
-  const u = new SpeechSynthesisUtterance(`The time is ${h} ${mm} ${now.getHours() < 12 ? 'A M' : 'P M'}`);
-  u.lang = 'en-US'; u.rate = 0.95;
-  const v = speechSynthesis.getVoices().find((x) => /en-US/i.test(x.lang) && /Samantha|Alex|Ava|Evan|Nathan/i.test(x.name))
-         || speechSynthesis.getVoices().find((x) => /en-US/i.test(x.lang));
-  if (v) u.voice = v;
-  el.classList.add('playing'); u.onend = u.onerror = () => el.classList.remove('playing');
-  speechSynthesis.speak(u);
+  const keys = ['intro', 'h' + h, m === 0 ? 'oclock' : 'm' + String(m).padStart(2, '0'), now.getHours() < 12 ? 'am' : 'pm'];
+  let bufs; try { bufs = await Promise.all(keys.map((k) => getBuffer({ id: 't:' + k, file: 'sounds/time/' + k + '.mp3' }))); }
+  catch { toast("Couldn't load the time voice"); return; }
+  let t = ac.currentTime + 0.03; const srcs = [];
+  bufs.forEach((b, i) => { const src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination);
+    src.start(t); srcs.push(src); t += b.duration + (i === 0 ? 0.08 : 0.04); });
+  const rec = { src: { stop: () => srcs.forEach((x) => { try { x.stop(); } catch {} }) } };
+  playing.set(s.id, rec); el.classList.add('playing');
+  srcs[srcs.length - 1].onended = () => { if (playing.get(s.id) === rec) { playing.delete(s.id); el.classList.remove('playing'); } };
 }
 async function play(s, el) {
-  if (s.speak === 'time') { sayTime(el); return; }
+  if (s.speak === 'time') return sayTime(s, el);
   const ac = audio();
   stopOne(s.id);                                   // tap again = restart
   let buf; try { buf = await getBuffer(s); } catch { toast("Couldn't play that one"); return; }
