@@ -125,8 +125,22 @@ async function getBuffer(s) {
   buffers.set(s.id, buf); return buf;
 }
 function stopOne(id) { const p = playing.get(id); if (p) { try { p.src.stop(); } catch {} } }
-function stopAll() { for (const id of [...playing.keys()]) stopOne(id); }
+function stopAll() { for (const id of [...playing.keys()]) stopOne(id); try { speechSynthesis.cancel(); } catch {} }
+function sayTime(el) {
+  if (!('speechSynthesis' in window)) { toast('This phone cannot speak the time'); return; }
+  speechSynthesis.cancel();
+  const now = new Date(), h = now.getHours() % 12 || 12, m = now.getMinutes();
+  const mm = m === 0 ? "o'clock" : m < 10 ? 'oh ' + m : String(m);
+  const u = new SpeechSynthesisUtterance(`The time is ${h} ${mm} ${now.getHours() < 12 ? 'A M' : 'P M'}`);
+  u.lang = 'en-US'; u.rate = 0.95;
+  const v = speechSynthesis.getVoices().find((x) => /en-US/i.test(x.lang) && /Samantha|Alex|Ava|Evan|Nathan/i.test(x.name))
+         || speechSynthesis.getVoices().find((x) => /en-US/i.test(x.lang));
+  if (v) u.voice = v;
+  el.classList.add('playing'); u.onend = u.onerror = () => el.classList.remove('playing');
+  speechSynthesis.speak(u);
+}
 async function play(s, el) {
+  if (s.speak === 'time') { sayTime(el); return; }
   const ac = audio();
   stopOne(s.id);                                   // tap again = restart
   let buf; try { buf = await getBuffer(s); } catch { toast("Couldn't play that one"); return; }
@@ -244,7 +258,8 @@ document.addEventListener('pointerdown', () => audio(), { once: true });
 
 async function load() {
   const list = await (await fetch('sounds.json')).json();
-  builtIn = list.map((s) => ({ ...s, id: 'b:' + s.file, builtin: true, ...(overrides['b:' + s.file] || {}) }))
+  builtIn = list.map((s) => { const id = 'b:' + (s.file || s.speak);
+    return { ...s, id, builtin: true, ...(overrides[id] || {}) }; })
     .filter((s) => !hidden.has(s.id));
   custom = (await dbAll()).sort((a, b) => a.added - b.added);
   render();

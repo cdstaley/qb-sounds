@@ -1,6 +1,6 @@
-﻿// Offline cache: everything the app needs, including all built-in sounds.
+// Offline cache: everything the app needs, including all built-in sounds.
 // Bump VERSION on every publish so phones pick up the new sounds/page.
-const VERSION = 'qb-sounds-v3';
+const VERSION = 'qb-sounds-v4';
 
 const fresh = (u) => new Request(u, { cache: 'reload' });
 
@@ -10,7 +10,7 @@ self.addEventListener('install', (e) => {
     const core = ['./', 'index.html', 'manifest.json', 'sounds.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
     await cache.addAll(core.map(fresh));
     const list = await (await fetch(fresh('sounds.json'))).json();
-    await cache.addAll(list.map((s) => fresh(s.file)));
+    await cache.addAll(list.filter((s) => s.file).map((s) => fresh(s.file)));
     self.skipWaiting();
   })());
 });
